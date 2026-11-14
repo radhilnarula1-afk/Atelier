@@ -1,6 +1,6 @@
 # Wardrobe AI
 
-Upload a photo of a clothing item → get intelligent recommendations for similar items from H&M India.
+Upload a photo of a clothing item → get intelligent recommendations based on vibe, weather, ocassion it is basically your personal wardrobe manager
 
 ---
 

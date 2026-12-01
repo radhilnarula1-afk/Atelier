@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef } from "react";
+import { createPortal } from "react-dom";
 import { useTheme } from "next-themes";
 import { api, setToken } from "@/lib/api";
 import { toast } from "sonner";
@@ -23,6 +24,19 @@ const getImagesArray = (imagePath: string): string[] => {
     return imagePath.split(",");
   }
   return [imagePath];
+};
+
+const getSafeImageUrl = (imagePath?: string | null): string => {
+  if (!imagePath) return "/placeholder-garment.png";
+  return api.getImageUrl(imagePath) || "/placeholder-garment.png";
+};
+
+const handleImageFallback = (e: React.SyntheticEvent<HTMLImageElement>) => {
+  const img = e.currentTarget;
+  if (!img.dataset.fallbackApplied) {
+    img.dataset.fallbackApplied = "true";
+    img.src = "/placeholder-garment.png";
+  }
 };
 
 
@@ -409,7 +423,8 @@ function CalendarView() {
                   /* Cell with outfit */
                   <div className="absolute inset-0 w-full h-full overflow-hidden">
                     <img 
-                      src={api.getImageUrl(getImagesArray(entry.image_path)[0])} 
+                      src={getSafeImageUrl(getImagesArray(entry.image_path)[0])} 
+                      onError={handleImageFallback}
                       alt="Outfit Log" 
                       className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
                     />
@@ -478,7 +493,7 @@ function CalendarView() {
                 className="group bg-surface rounded-sm overflow-hidden border border-border/40 shadow-soft hover:shadow-lift transition-all duration-300 cursor-pointer"
               >
                 <div className="h-64 overflow-hidden relative bg-muted border-b border-border/20">
-                  <img src={api.getImageUrl(getImagesArray(entry.image_path)[0])} alt="Outfit" className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
+                  <img src={getSafeImageUrl(getImagesArray(entry.image_path)[0])} onError={handleImageFallback} alt="Outfit" className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
                   <div className="absolute top-3 left-3 bg-background/90 backdrop-blur px-3 py-1.5 text-xs font-medium rounded-full flex items-center gap-2 border border-border/20 shadow-soft">
                     <CalIcon size={14} /> {entry.date}
                   </div>
@@ -625,10 +640,21 @@ function LogOutfitModal({ open, setOpen, initialDate, onLogged }: LogOutfitModal
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm flex items-center justify-center p-6 animate-fade-in">
-      <div className="bg-surface p-8 max-w-lg w-full border border-border/50 shadow-editorial rounded-sm relative max-h-[90vh] overflow-y-auto">
-        <button onClick={() => setOpen(false)} className="absolute top-4 right-4 text-muted-foreground hover:text-foreground">✕</button>
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [setOpen]);
+
+  return createPortal(
+    <div
+      onClick={(e) => { if (e.target === e.currentTarget) setOpen(false); }}
+      className="fixed inset-0 z-[100] bg-background/80 backdrop-blur-sm flex items-center justify-center p-6 animate-fade-in"
+    >
+      <div className="bg-surface p-8 max-w-lg w-full border border-border/50 shadow-editorial rounded-sm relative max-h-[85vh] overflow-y-auto">
+        <button type="button" onClick={() => setOpen(false)} aria-label="Close modal" className="absolute top-4 right-4 text-muted-foreground hover:text-foreground p-1">✕</button>
         <h3 className="font-display text-3xl mb-6">Log an Outfit</h3>
         
         <div className="space-y-5">
@@ -729,7 +755,7 @@ function LogOutfitModal({ open, setOpen, initialDate, onLogged }: LogOutfitModal
                           selectedWardrobeId === item.id ? "border-accent ring-2 ring-accent" : "border-border hover:border-foreground/30"
                         }`}
                       >
-                        <img src={api.getImageUrl(item.image_path)} className="w-full h-full object-cover" alt={item.type} />
+                        <img src={getSafeImageUrl(item.image_path)} onError={handleImageFallback} className="w-full h-full object-cover" alt={item.type} />
                         <div className="absolute inset-0 bg-black/10 group-hover:bg-black/20" />
                         {selectedWardrobeId === item.id && (
                           <div className="absolute top-1 right-1 bg-accent text-accent-foreground rounded-full p-0.5"><Check size={8} /></div>
@@ -754,7 +780,8 @@ function LogOutfitModal({ open, setOpen, initialDate, onLogged }: LogOutfitModal
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
@@ -898,6 +925,7 @@ function RecommendView() {
   const [selectedItemIds, setSelectedItemIds] = useState<number[]>([]);
   const [location, setLocation] = useState("Mumbai");
   const [mood, setMood] = useState("casual");
+  const [initialLoading, setInitialLoading] = useState(true);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<any>(null);
   const [showSettings, setShowSettings] = useState(false);
@@ -909,6 +937,8 @@ function RecommendView() {
       setWardrobeItems(res.inventory || []);
     } catch (e) {
       toast.error("Failed to load wardrobe options");
+    } finally {
+      setInitialLoading(false);
     }
   };
 
@@ -1041,7 +1071,11 @@ function RecommendView() {
           </div>
         </div>
 
-        {wardrobeItems.length === 0 ? (
+        {initialLoading ? (
+          <div className="py-20 text-center text-muted-foreground flex items-center justify-center gap-2 text-xs">
+            <Loader2 className="animate-spin" size={16} /> Loading your wardrobe archive...
+          </div>
+        ) : wardrobeItems.length === 0 ? (
           <div className="py-20 text-center border border-dashed border-border/50 text-muted-foreground">
             Your wardrobe is empty. Go to the "Wardrobe" tab to upload images first!
           </div>
@@ -1242,7 +1276,7 @@ function WardrobeView() {
               onClick={() => setSelectedItem(item)}
             >
               <div className="bg-surface rounded-sm overflow-hidden border border-border/40 shadow-soft group-hover:shadow-lift transition-all duration-300 transform group-hover:-translate-y-1 relative">
-                <img src={api.getImageUrl(item.image_path)} className="w-full h-auto object-cover" alt={item.type} />
+                <img src={getSafeImageUrl(item.image_path)} onError={handleImageFallback} className="w-full h-auto object-cover" alt={item.type} />
                 
                 {/* Delete button on hover */}
                 <button
@@ -1419,7 +1453,8 @@ function WardrobeItemModal({ item, onClose, onDelete }: WardrobeItemModalProps) 
             
             <div className="aspect-[3/4] w-full overflow-hidden bg-muted rounded-sm border border-border/30 mb-6 shadow-soft">
               <img 
-                src={api.getImageUrl(item.image_path)} 
+                src={getSafeImageUrl(item.image_path)} 
+                onError={handleImageFallback}
                 alt={item.type} 
                 className="w-full h-full object-cover"
               />
@@ -1930,7 +1965,7 @@ function HomeView({ onNavigate }: HomeViewProps) {
           <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
             {displayArchive.map((item, idx) => {
               const isReal = item.id && !item.id.toString().startsWith("default");
-              const imgUrl = isReal ? api.getImageUrl(item.image_path) : item.image;
+              const imgUrl = isReal ? getSafeImageUrl(item.image_path) : (item.image || "/placeholder-garment.png");
               return (
                 <div 
                   key={item.id || idx} 
@@ -1940,6 +1975,7 @@ function HomeView({ onNavigate }: HomeViewProps) {
                   <div className="aspect-[3/4] bg-surface/50 border border-border/40 mb-4 overflow-hidden relative">
                     <img 
                       src={imgUrl} 
+                      onError={handleImageFallback}
                       alt={item.type} 
                       className="w-full h-full object-cover transition-all duration-[1s] group-hover:scale-103" 
                     />
@@ -2195,7 +2231,14 @@ function HomeView({ onNavigate }: HomeViewProps) {
                       </div>
 
                       {/* Outfit Details */}
-                      {wardrobeItems.length === 0 ? (
+                      {loading ? (
+                        <div className="my-auto py-16 flex flex-col items-center justify-center gap-3 text-muted-foreground">
+                          <Loader2 className="animate-spin text-foreground" size={28} />
+                          <span className="text-[10px] font-mono tracking-widest uppercase font-bold">
+                            Loading Wardrobe &amp; Daily Forecast...
+                          </span>
+                        </div>
+                      ) : wardrobeItems.length === 0 ? (
                         <div className="my-auto space-y-3 text-center py-12">
                           <p className="font-display italic text-2xl text-muted-foreground">"The Digital Closet is Empty"</p>
                           <p className="text-xs text-muted-foreground/70 max-w-sm leading-relaxed mx-auto">
@@ -2506,11 +2549,11 @@ function HomeView({ onNavigate }: HomeViewProps) {
             <h2 className="font-display text-4xl text-foreground font-bold">Complete the Look</h2>
             <p className="font-body-md text-muted-foreground mt-2">AI-recommended pieces that harmonize with your current archive.</p>
           </div>
-          <div className="flex gap-8 overflow-x-auto px-margin-desktop hide-scrollbar pb-12">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 px-margin-desktop max-w-container-max mx-auto pb-12">
             {LUXURY_ACCESSORIES.map((acc, index) => (
               <div 
                 key={index}
-                className="min-w-[280px] md:min-w-[320px] flex-shrink-0 group"
+                className="group"
               >
                 <div className="aspect-square bg-surface/50 border border-border/40 mb-6 overflow-hidden relative">
                   <img 

@@ -16,7 +16,7 @@ export default function AtelierJournalSpatialCanvas({
   const monthName = today.toLocaleDateString("en-US", { month: "short" }).toUpperCase();
 
   return (
-    <div className="absolute inset-0 pointer-events-none overflow-hidden select-none hidden xl:block z-0">
+    <div className="absolute inset-0 pointer-events-none overflow-hidden select-none hidden lg:block z-0">
       
       {/* ─── AMBIENT JOURNAL GRID & SEAM MARKS (EXTENDING FULL LENGTH) ─── */}
       <div className="absolute top-24 inset-x-0 border-t border-dashed border-border/25 pointer-events-none" />

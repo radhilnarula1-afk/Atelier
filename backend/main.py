@@ -672,46 +672,84 @@ Return a valid JSON object ONLY:
   ]
 }}
 """
-    try:
-        chat_completion = groq_client.chat.completions.create(
-            messages=[{"role": "user", "content": prompt}],
-            model="llama-3.3-70b-versatile",
-        )
-        text = chat_completion.choices[0].message.content.strip()
-        if "```json" in text:
-            text = text.split("```json")[1].split("```")[0].strip()
-        elif "```" in text:
-            text = text.split("```")[1].split("```")[0].strip()
-        
-        parsed_recs = json.loads(text)
-        
-        # Ensure we attach source urls if missing in LLM response
-        all_candidates = pairing_products + similar_products
-        id_to_url = {p['id']: p['source_url'] for p in all_candidates}
-        
-        for r in parsed_recs.get("pairings", []):
-            p_id = r.get("id")
-            if p_id in id_to_url:
-                r["source_url"] = id_to_url[p_id]
-                
-        for r in parsed_recs.get("similar", []):
-            p_id = r.get("id")
-            if p_id in id_to_url:
-                r["source_url"] = id_to_url[p_id]
-                
-        pairings = parsed_recs.get("pairings", [])
-        similar = parsed_recs.get("similar", [])
-        recommendations = pairings + similar
-        return {
-            "success": True, 
-            "clicked_item": item, 
-            "reason": parsed_recs.get("reason"), 
-            "pairings": pairings,
-            "similar": similar,
-            "recommendations": recommendations
+    parsed_recs = None
+    for model_name in ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"]:
+        try:
+            chat_completion = groq_client.chat.completions.create(
+                messages=[{"role": "user", "content": prompt}],
+                model=model_name,
+            )
+            text = chat_completion.choices[0].message.content.strip()
+            if "```json" in text:
+                text = text.split("```json")[1].split("```")[0].strip()
+            elif "```" in text:
+                text = text.split("```")[1].split("```")[0].strip()
+            parsed_recs = json.loads(text)
+            break
+        except Exception as e:
+            print(f"Groq model {model_name} failed in /inventory/recommend: {e}")
+
+    if not parsed_recs:
+        # Graceful catalog fallback so item recommendations never 500
+        fallback_pairings = [
+            {
+                "id": p.get("id"),
+                "name": p.get("name"),
+                "brand": p.get("brand"),
+                "color": p.get("color"),
+                "fit": p.get("fit"),
+                "price_inr": p.get("price_inr"),
+                "image_path": p.get("image_path"),
+                "source_url": p.get("source_url"),
+                "reason_matching": f"Balances your {item.get('color', '')} {item.get('type', 'piece')} with a clean {p.get('fit', 'tailored')} silhouette.",
+            }
+            for p in pairing_products[:3]
+        ]
+        fallback_similar = [
+            {
+                "id": p.get("id"),
+                "name": p.get("name"),
+                "brand": p.get("brand"),
+                "color": p.get("color"),
+                "fit": p.get("fit"),
+                "price_inr": p.get("price_inr"),
+                "image_path": p.get("image_path"),
+                "source_url": p.get("source_url"),
+                "reason_matching": f"Comparable {p.get('type', 'garment')} option in {p.get('color', 'neutral')} tone.",
+            }
+            for p in similar_products[:3]
+        ]
+        parsed_recs = {
+            "reason": f"Curated pairings and tonal alternatives selected to complement your {item.get('color', '')} {item.get('type', 'garment')}.",
+            "pairings": fallback_pairings,
+            "similar": fallback_similar,
         }
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+
+    # Ensure we attach source urls if missing in LLM response
+    all_candidates = pairing_products + similar_products
+    id_to_url = {p['id']: p['source_url'] for p in all_candidates}
+
+    for r in parsed_recs.get("pairings", []):
+        p_id = r.get("id")
+        if p_id in id_to_url:
+            r["source_url"] = id_to_url[p_id]
+
+    for r in parsed_recs.get("similar", []):
+        p_id = r.get("id")
+        if p_id in id_to_url:
+            r["source_url"] = id_to_url[p_id]
+
+    pairings = parsed_recs.get("pairings", [])
+    similar = parsed_recs.get("similar", [])
+    recommendations = pairings + similar
+    return {
+        "success": True,
+        "clicked_item": item,
+        "reason": parsed_recs.get("reason"),
+        "pairings": pairings,
+        "similar": similar,
+        "recommendations": recommendations
+    }
 
 @app.post("/calendar/add")
 async def add_calendar_entry(

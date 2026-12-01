@@ -1,56 +1,65 @@
 # Atelier
 
-Personal wardrobe manager, clothing classifier, and weather-aware outfit planner.  
-**Live site:** https://atelier-five-snowy.vercel.app/
+AI-powered personal wardrobe manager and weather-aware outfit planner.  
+**Live App:** https://atelier-five-snowy.vercel.app/
+
+---
+
+## Features
+
+- **Automated Garment Tagging** — Upload photos of your clothes to detect category, color, fit, pattern, and style automatically.
+- **Weather-Aware Daily Styling** — Pairs real-time local weather with your selected aesthetic to suggest a complete daily outfit.
+- **Outfit Builder** — Filter your closet by category, lock in one or more base pieces, and generate coordinated looks around them.
+- **Style Calendar & Journal** — Log daily outfits with location, mood, and styling notes on a monthly calendar.
+- **Shoppable Pairings** — Discover complementary pieces and similar styles matched to any garment in your wardrobe.
 
 ---
 
 ## Screenshots
 
-### 1. Home & Spatial Margin Canvas
-Shows the main dashboard header (`Home`, `Calendar`, `Wardrobe`, `Recommend`, theme toggle, sign out) and the hero section (`hero.gif`) framed by `AtelierSpatialCanvas`.  
-The left and right margins display interactive garment/accessory cards that link directly to Wardrobe and Recommend views.
+### 1. Home & Editorial Workspace
+The home dashboard brings together your digital closet overview, daily weather styling, and quick navigation across your wardrobe, calendar, and outfit builder.
 
-![Home & Spatial Margin Canvas](docs/screenshots/01-home-hero.png)
+![Home & Editorial Workspace](docs/screenshots/01-home-hero.png)
 
 ### 2. Daily Weather & Style Engine
-Fetches live temperature and sky conditions for any city via Open-Meteo (`geocoding-api.open-meteo.com` + `api.open-meteo.com`) and pairs them with a selected vibe.  
-Includes three studio tabs (**Curated Look**, **Neural Engine**, **How It Works**), quick city/vibe presets, and a **WEAR TODAY** button that logs the outfit to your calendar.
+Live temperature and weather conditions for any city are paired with your chosen vibe to curate an outfit from your wardrobe. Switch between **Curated Look**, **Neural Engine**, and **How It Works**, or log the outfit directly to your calendar with **WEAR TODAY**.
 
 ![Daily Weather & Style Engine](docs/screenshots/02-neural-engine.png)
 
-### 3. Wardrobe Archive & Garment Tagging
-Upload a clothing photo via **Scan Garment** (`POST /inventory/upload`); `clothing_classifier.onnx` predicts `type`, `color`, `fit`, `print_category`, and `theme`.  
-Images are uploaded to Cloudinary (`atelier_wardrobe/`) and metadata is saved per user in Firebase Firestore; clicking any item opens its details and fetches catalog pairings from `products.db`.
+### 3. Wardrobe Archive
+Your digitized closet displays every uploaded garment with its detected attributes and cloud-hosted imagery. Selecting any item opens its profile along with curated pairings and similar alternatives.
 
 ![Wardrobe Archive](docs/screenshots/03-wardrobe.png)
 
 ### 4. Style Calendar & Outfit Journal
-Displays a monthly outfit calendar where each date can hold uploaded outfit photos or pieces picked from your wardrobe, along with location, mood, and notes.  
-Clicking any date or **Log Outfit** opens the entry modal (`LogOutfitModal`), and `AtelierJournalSpatialCanvas` fills the side margins with quick-log cards.
+A monthly outfit log lets you track what you wore on any date with photos, city weather, mood tags, and personal styling notes.
 
-![Style Calendar & Journal](docs/screenshots/04-calendar.png)
+![Style Calendar & Outfit Journal](docs/screenshots/04-calendar.png)
 
-### 5. AI Outfit Builder (`Recommend`)
-Filters your wardrobe by **All Items**, **Tops**, **Bottoms**, and **Outerwear** so you can pick one or more base pieces (`selected_item_ids`).  
-Clicking **Create AI Outfit** calls `POST /recommend_daily` with your chosen city, vibe, and selected pieces to return a coordinated outfit with live weather context.
+### 5. AI Outfit Builder
+Filter your wardrobe by category, select one or more anchor pieces, customize your city and vibe, and generate a cohesive outfit built around your selections.
 
 ![AI Outfit Builder](docs/screenshots/05-recommend.png)
 
 ---
 
-## Stack & Architecture
+## Tech Stack
 
-- **Frontend:** React 18, TypeScript, Vite, Tailwind CSS, shadcn/ui, Firebase Web Auth (Email/Password + Google Sign-In)
-- **Backend:** FastAPI (Python 3.11+), Uvicorn, PyJWT, bcrypt
-- **Vision Classifier:** `onnxruntime` (`backend/models/clothing_classifier.onnx`) with Groq Vision fallback
-- **LLM & Catalog:** Groq API (`openai/gpt-oss-120b` / `openai/gpt-oss-20b` / `qwen/qwen3.8-27b`) + local SQLite catalog (`backend/dataset/products.db`)
-- **Database & Media:** Firebase Firestore + Cloudinary (`CLOUDINARY_URL`)
-- **Weather:** Open-Meteo Geocoding & Forecast APIs
+- **Frontend:** React, TypeScript, Vite, Tailwind CSS, shadcn/ui
+- **Backend:** FastAPI (Python 3.11+)
+- **AI & Vision:** ONNX Runtime, Groq API
+- **Auth & Database:** Firebase Authentication, Cloud Firestore, SQLite
+- **Media & Weather:** Cloudinary, Open-Meteo API
 
 ---
 
-## Setup Instructions
+## Local Development
+
+### Prerequisites
+- Python 3.11+
+- Node.js 18+
+- Firebase service account credentials, Groq API key, and Cloudinary URL
 
 ### 1. Clone the repository
 ```bash
@@ -58,7 +67,7 @@ git clone https://github.com/radhilnarula1-afk/Atelier.git
 cd Atelier
 ```
 
-### 2. Backend setup
+### 2. Backend
 ```bash
 python -m venv .venv
 .venv\Scripts\activate      # Windows
@@ -74,30 +83,20 @@ GROQ_API_KEY=your_groq_api_key
 JWT_SECRET=your_jwt_secret
 CLOUDINARY_URL=cloudinary://api_key:api_secret@cloud_name
 ```
-Add your Firebase Admin service account JSON as `firebase_key.json` (in the repo root or `backend/`), or set `FIREBASE_SERVICE_ACCOUNT_JSON` in `backend/.env`.
+Place your Firebase Admin service account JSON at `firebase_key.json` (in the project root or `backend/`), or set `FIREBASE_SERVICE_ACCOUNT_JSON` in `backend/.env`.
 
-### 3. Frontend setup
+Start the API server (`http://localhost:8000`):
 ```bash
-cd ../frontend
-npm install
-```
-Optional `frontend/.env.local` to point to a custom backend URL (defaults to `http://localhost:8000`):
-```env
-VITE_API_URL=http://localhost:8000
-```
-
-### 4. Run locally
-**Backend (`http://localhost:8000`, docs at `/docs`):**
-```bash
-cd backend
 ..\.venv\Scripts\python.exe main.py
 ```
 
-**Frontend (`http://localhost:8080`):**
+### 3. Frontend
 ```bash
 cd frontend
+npm install
 npm run dev
 ```
+The app will be available at `http://localhost:8080`. Optionally create `frontend/.env.local` with `VITE_API_URL=http://localhost:8000` to override the API endpoint.
 
 ---
 
@@ -106,23 +105,21 @@ npm run dev
 ```text
 Atelier/
 ├── backend/
-│   ├── dataset/
-│   │   └── products.db              # SQLite product catalog for item pairings
-│   ├── models/
-│   │   └── clothing_classifier.onnx # ONNX garment attribute classifier
-│   ├── scripts/                     # Dataset & training scripts
-│   ├── main.py                      # FastAPI app (auth, inventory, calendar, weather, recommendations)
-│   ├── constants.py                 # Label classes
+│   ├── dataset/         # Product catalog database
+│   ├── models/          # Trained clothing classification model
+│   ├── scripts/         # Data & training utilities
+│   ├── main.py          # FastAPI application
+│   ├── constants.py
 │   ├── requirements.txt
 │   └── Dockerfile
 ├── frontend/
-│   ├── public/                      # Static assets (logo.png, hero.gif, curated-outfit.jpg, recommendation-flow.gif)
+│   ├── public/          # Static media assets
 │   ├── src/
-│   │   ├── components/              # AtelierLogo, AtelierSpatialCanvas, AtelierJournalSpatialCanvas, UI
-│   │   ├── lib/                     # api.ts, firebase.ts
-│   │   └── pages/                   # Index.tsx
+│   │   ├── components/  # UI and layout components
+│   │   ├── lib/         # API and Firebase clients
+│   │   └── pages/       # Application views
 │   └── package.json
 ├── docs/
-│   └── screenshots/                 # README screenshots
+│   └── screenshots/     # README screenshots
 └── README.md
 ```

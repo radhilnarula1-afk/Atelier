@@ -1,167 +1,136 @@
-# Wardrobe AI
+# Atelier — Wardrobe Intelligence
 
-Upload a photo of a clothing item → get intelligent recommendations based on vibe, weather, ocassion it is basically your personal wardrobe manager
-
----
-
-## How it works
-
-```
-User uploads photo
-  → Fine-tuned MobileNetV2 predicts: type, color, fit, print, theme
-  → Real scraped products are loaded from the local database
-  → Gemini ranks the best product matches
-  → Top 4 recommendations returned
-```
+AI-powered personal wardrobe manager, garment classifier, and weather-aware outfit stylist.  
+Upload photos of your clothes, automatically tag their category, color, fit, and aesthetic with computer vision, and let the neural styling engine curate daily outfits tailored to your local weather and mood.
 
 ---
 
-## Project structure
+## Screenshots
 
-```
-wardrobe_ai/
-  main.py              ← FastAPI backend server
-  train.py             ← Model fine-tuning script (run on Google Colab)
-  scraper.py           ← Scrapes H&M India + auto-labels with Gemini
-  requirements.txt
-  .env                 ← Your API key goes here (create this yourself)
-  models/
-    clothing_classifier.pt    ← generated after running train.py
-  dataset/
-    products.db               ← SQLite DB of scraped products (for recommendations)
-    train/
-      tshirt/
-        0000.jpg
-        0000.json
-      polo/ jeans/ hoodie/ ...
-    val/
-      tshirt/ polo/ ...
-```
+### 1. Home & Spatial Editorial Canvas
+The digital closet workspace pairs an interactive styling preview with floating garment and accessory specimens in the margins (`AtelierSpatialCanvas`) and quick access to your wardrobe archive.
+
+![Home & Spatial Editorial Canvas](docs/screenshots/01-home-hero.png)
+
+### 2. Neural Styling Engine (Vibe & Weather)
+Real-time atmospheric telemetry (`Open-Meteo`) meets your wardrobe archive. Switch between **Curated Look**, **Neural Engine** (live matrix visualization), and **How It Works**, or simulate cities and vibes in one click.
+
+![Neural Styling Engine](docs/screenshots/02-neural-engine.png)
+
+### 3. Wardrobe Archive & AI Garment Tagging
+Upload any garment photo (`Scan Garment`) to classify its **type, color, fit, print, and theme**, persist the image on **Cloudinary CDN**, and click any piece to get AI-curated shopping pairings and similar alternatives.
+
+![Wardrobe Archive](docs/screenshots/03-wardrobe.png)
+
+### 4. Style Calendar & Journal
+Track daily outfits on an interactive monthly calendar with weather context, mood tags, and stylist notes, framed by the ambient `AtelierJournalSpatialCanvas`.
+
+![Style Calendar & Journal](docs/screenshots/04-calendar.png)
+
+### 5. AI Outfit Builder (`Recommend`)
+Filter your closet by category (`Tops`, `Bottoms`, `Outerwear`), select one or more base pieces, tune city and vibe options, and generate a coordinated ensemble.
+
+![AI Outfit Builder](docs/screenshots/05-recommend.png)
 
 ---
 
-## Step-by-step setup
+## Core Capabilities & Architecture
 
-### Step 1 — Install dependencies
+### Pipeline & Features
+- **Garment Vision Classifier** — Local ONNX model (`models/clothing_classifier.onnx`) predicts `type`, `color`, `fit`, `print_category`, and `theme` with automatic Groq Vision fallback.
+- **Pairings & Similar Items** — Matches wardrobe pieces against a local SQLite product catalog (`backend/dataset/products.db`) and ranks top pairings using Groq LLMs (`openai/gpt-oss-120b` / `openai/gpt-oss-20b` / `qwen/qwen3.8-27b`) with deterministic fallback.
+- **Weather-Aware Daily Styling** — Fetches live local temperature and sky conditions to recommend weather-appropriate outfits and log them directly to your calendar (`WEAR TODAY`).
+- **Cloud Persistence** — Stores user accounts, wardrobe items, and calendar logs in **Firebase Firestore** (with **Firebase Auth** / Google Sign-In) and hosts uploaded garment photos on **Cloudinary**.
 
+### Architecture
+- **Backend:** FastAPI (Python 3.11+)
+- **Frontend:** React + Vite + TypeScript + Tailwind CSS + shadcn/ui
+- **Vision & AI Layer:** ONNX Runtime + Groq API
+- **Database & Auth:** Firebase Admin / Firestore + SQLite (`products.db`)
+- **Media CDN:** Cloudinary
+
+---
+
+## Setup Instructions
+
+### 1. Clone the repository
 ```bash
+git clone https://github.com/radhilnarula1-afk/Atelier.git
+cd Atelier
+```
+
+### 2. Set up the backend
+```bash
+python -m venv .venv
+.venv\Scripts\activate      # Windows
+# source .venv/bin/activate # macOS / Linux
+
+cd backend
 pip install -r requirements.txt
-playwright install chromium
 ```
 
-### Step 2 — Create your API key file
-
-Go to https://aistudio.google.com, sign in with Google, and create a free API key.
-Then create a file called `.env` in the project folder:
-
+Create a `.env` file inside `backend/` with your credentials:
+```env
+GROQ_API_KEY=your_groq_api_key
+JWT_SECRET=your_jwt_secret
+CLOUDINARY_URL=cloudinary://api_key:api_secret@cloud_name
 ```
-GEMINI_API_KEY=your_key_here
-```
+Place your Firebase Admin service account JSON at `firebase_key.json` (in the project root or `backend/`), or configure `FIREBASE_SERVICE_ACCOUNT_JSON` in `backend/.env`.
 
-The free tier gives you 1500 requests/day. Do NOT put the key directly in Python files.
-
-### Step 3 — Scrape training data
-
+### 3. Set up the frontend
 ```bash
-python scraper.py
+cd ../frontend
+npm install
+```
+*(Optional)* Create `frontend/.env.local` if you want to override the backend URL or Firebase web config:
+```env
+VITE_API_URL=http://localhost:8000
 ```
 
-This scrapes H&M India for images and uses Gemini to auto-label each product.
-Takes 15–30 minutes depending on your connection.
+### 4. Run both servers
 
-Outputs:
-- `dataset/train/` and `dataset/val/` — images + JSON label files for training
-- `dataset/products.db` — SQLite database of product metadata used for recommendations
-
-### Step 4 — Train the model (use Google Colab for free GPU)
-
-Upload the project to Google Colab:
-- Runtime → Change runtime type → T4 GPU (free)
-
+**Terminal 1 — Backend:**
 ```bash
-python train.py
+cd backend
+..\.venv\Scripts\python.exe main.py
 ```
+Backend runs at `http://localhost:8000` (API docs at `http://localhost:8000/docs`).
 
-Takes 1–2 hours on Colab free GPU.
-Saves the model to: `models/clothing_classifier.pt`
-
-You can also run this locally if you have a GPU. On CPU it will be much slower.
-
-### Step 5 — Run the backend server
-
+**Terminal 2 — Frontend:**
 ```bash
-python main.py
+cd frontend
+npm run dev
 ```
+Frontend runs at `http://localhost:8080`.
 
-Server starts at: http://localhost:8000  
-API docs at: http://localhost:8000/docs
-
-### Step 6 — Test the API
-
-```bash
-# Test label prediction only
-curl -X POST "http://localhost:8000/predict" \
-  -F "file=@your_photo.jpg"
-
-# Test full recommendation pipeline
-curl -X POST "http://localhost:8000/recommend" \
-  -F "file=@your_photo.jpg" \
-  -F 'inventory=[]'
-
-# View your wardrobe inventory
-curl http://localhost:8000/inventory
-```
+### 5. Test it
+1. Open `http://localhost:8080` and sign in (or create an account).
+2. Go to **Wardrobe → Scan Garment** and upload a clothing photo to verify ONNX classification and Cloudinary upload.
+3. Open **Home → Neural Styling Engine** or **Recommend** to generate a weather-aware outfit from your closet.
 
 ---
 
-## API endpoints
+## Project Structure
 
-| Endpoint | Method | What it does |
-|---|---|---|
-| `/predict` | POST | Photo → clothing labels (fine-tuned model) |
-| `/recommend` | POST | Photo + inventory → top 4 recommendations (Gemini) |
-| `/inventory/add` | POST | Save a clothing item to your wardrobe (SQLite) |
-| `/inventory` | GET | Get all saved wardrobe items |
-| `/inventory/{id}` | DELETE | Remove an item from your wardrobe |
-| `/docs` | GET | Interactive API documentation (Swagger UI) |
-
----
-
-## Key concepts (for explaining to your professor)
-
-**Transfer Learning**  
-MobileNetV2 was pretrained on 1.2 million ImageNet photos. It already understands shapes, textures, and colors from the real world. We only replace and retrain the final classification layer for our clothing categories. This is why we need far fewer photos (500–2000 per class) compared to training from scratch (millions).
-
-**Fine-tuning**  
-We first train only the new classification head while the backbone is frozen. After a few warmup epochs, we unfreeze all layers and continue training at a much lower learning rate. This avoids destroying the learned ImageNet features.
-
-**Multi-label classification**  
-The model predicts multiple attributes simultaneously — type, color, fit, print category, and theme — from a single forward pass. The output is sliced into per-category predictions. This is more efficient than running five separate models.
-
-**Two-model pipeline**  
-The vision model (fine-tuned MobileNet) handles seeing and classifying. Gemini handles natural language reasoning and recommendation ranking. Each model does what it is best at.
-
-**Real product retrieval (not hallucination)**  
-The scraper saves real product metadata to a SQLite database. When a user uploads a photo, the backend loads real products matching the detected clothing type and sends them to Gemini. Gemini ranks them rather than inventing fake ones. This is a lightweight version of the Retrieval-Augmented Generation (RAG) pattern.
-
-**Safe API key handling**  
-API keys are stored in a `.env` file and loaded with `python-dotenv`. They are never hardcoded in Python files or committed to version control.
-
----
-
-## Common issues
-
-**`GEMINI_API_KEY not set`**  
-Create a `.env` file in the project folder containing `GEMINI_API_KEY=your_key_here`
-
-**`No fine-tuned model found — using random weights`**  
-Run `python train.py` first to generate `models/clothing_classifier.pt`
-
-**`Dataset split not found`**  
-Run `python scraper.py` first to build the dataset folder
-
-**Scraper finds 0 products**  
-H&M may have updated their page layout. Check `dataset/failed.json` for error details. The scraper tries multiple CSS selectors as fallbacks, but H&M sometimes changes their HTML significantly.
-
-**Slow training on CPU**  
-Use Google Colab with a free T4 GPU. Training on CPU takes many hours.
+```text
+Atelier/
+├── backend/
+│   ├── dataset/
+│   │   └── products.db              # SQLite catalog for pairings & similar items
+│   ├── models/                      # Local ONNX clothing classification model
+│   ├── scripts/                     # Training & scraping utilities
+│   ├── main.py                      # FastAPI server (auth, inventory, calendar, AI routes)
+│   ├── constants.py                 # Label classes & shared constants
+│   ├── requirements.txt             # Python dependencies
+│   └── Dockerfile
+├── frontend/
+│   ├── public/                      # Static assets (logo, hero.gif, curated-outfit.jpg, recommendation-flow.gif)
+│   ├── src/
+│   │   ├── components/              # AtelierLogo, AtelierSpatialCanvas, AtelierJournalSpatialCanvas, UI
+│   │   ├── lib/                     # API client (api.ts) & Firebase client (firebase.ts)
+│   │   └── pages/                   # Main application views (Index.tsx)
+│   └── package.json
+├── docs/
+│   └── screenshots/                 # README screenshots
+└── README.md
+```

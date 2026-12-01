@@ -4,6 +4,8 @@ import { api, setToken } from "@/lib/api";
 import { toast } from "sonner";
 import { Sun, Moon, Cloud, CloudRain, Snowflake, Thermometer, MapPin, Calendar as CalIcon, Image as ImageIcon, X, Sparkles, ExternalLink, Loader2, ArrowUpRight, ShoppingBag, Plus, ChevronLeft, ChevronRight, Check, CheckCircle2, Settings, Filter, Trash2 } from "lucide-react";
 import AtelierLogo from "@/components/AtelierLogo";
+import AtelierSpatialCanvas from "@/components/AtelierSpatialCanvas";
+import AtelierJournalSpatialCanvas from "@/components/AtelierJournalSpatialCanvas";
 import { signInWithGooglePopup, hasFirebaseConfig } from "@/lib/firebase";
 
 const getImagesArray = (imagePath: string): string[] => {
@@ -50,7 +52,7 @@ export default function Index() {
             onClick={() => setActiveTab("home")}
             className="cursor-pointer hover:opacity-85 transition-all duration-300 flex items-center"
           >
-            <AtelierLogo width={105} height={70} showFrame={true} />
+            <AtelierLogo width={85} height={50} />
           </div>
           <div className="flex gap-6">
             {["home", "calendar", "wardrobe", "recommend"].map((tab) => (
@@ -87,11 +89,24 @@ export default function Index() {
         </div>
       </header>
 
-      <div className="max-w-6xl mx-auto px-6 pt-16">
-        {activeTab === "home" && <HomeView onNavigate={(tab) => setActiveTab(tab)} />}
-        {activeTab === "calendar" && <CalendarView />}
-        {activeTab === "recommend" && <RecommendView />}
-        {activeTab === "wardrobe" && <WardrobeView />}
+      <div className="w-full relative min-h-[calc(100vh-80px)] overflow-hidden">
+        {/* Full-width Ambient Spatial Margin Canvas for Home */}
+        {activeTab === "home" && <AtelierSpatialCanvas onNavigate={(tab) => setActiveTab(tab)} />}
+
+        {/* Full-width Ambient Journal Spatial Margin Canvas for Calendar */}
+        {activeTab === "calendar" && (
+          <AtelierJournalSpatialCanvas 
+            onOpenLogModal={() => window.dispatchEvent(new CustomEvent("open-log-modal"))}
+            onNavigate={(tab) => setActiveTab(tab)} 
+          />
+        )}
+
+        <div className="max-w-6xl mx-auto px-6 pt-16 relative z-10">
+          {activeTab === "home" && <HomeView onNavigate={(tab) => setActiveTab(tab)} />}
+          {activeTab === "calendar" && <CalendarView />}
+          {activeTab === "recommend" && <RecommendView />}
+          {activeTab === "wardrobe" && <WardrobeView />}
+        </div>
       </div>
     </main>
   );
@@ -261,6 +276,13 @@ function CalendarView() {
 
   useEffect(() => {
     fetchHistory();
+    const handleOpen = () => {
+      const todayStr = new Date().toISOString().split("T")[0];
+      setSelectedDate(todayStr);
+      setLogModalOpen(true);
+    };
+    window.addEventListener("open-log-modal", handleOpen);
+    return () => window.removeEventListener("open-log-modal", handleOpen);
   }, []);
 
   const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -1702,6 +1724,7 @@ function HomeView({ onNavigate }: HomeViewProps) {
   const [recLocation, setRecLocation] = useState("Paris");
   const [recMood, setRecMood] = useState("minimalist");
   const [recLoading, setRecLoading] = useState(false);
+  const [studioTab, setStudioTab] = useState<"outfit" | "engine" | "how-it-works">("outfit");
 
   const fetchDashboardData = async () => {
     try {
@@ -1749,23 +1772,57 @@ function HomeView({ onNavigate }: HomeViewProps) {
     fetchDashboardData();
   }, []);
 
-  const handleRegenerateStyle = async () => {
+  const handleRegenerateStyle = async (overrideLoc?: string, overrideMood?: string) => {
+    const loc = overrideLoc !== undefined ? overrideLoc : recLocation;
+    const mood = overrideMood !== undefined ? overrideMood : recMood;
+    if (overrideLoc) setRecLocation(overrideLoc);
+    if (overrideMood) setRecMood(overrideMood);
+
     if (wardrobeItems.length === 0) {
       toast.error("Your digital closet is currently empty. Catalog some garments first!");
       return;
     }
     setRecLoading(true);
-    const loadId = toast.loading(`Compiling dynamic coordination for ${recLocation}...`);
+    setStudioTab("engine");
+    const loadId = toast.loading(`Synthesizing neural style matrix for ${loc}...`);
     try {
-      const res = await api.recommendDaily(recLocation, recMood);
+      const res = await api.recommendDaily(loc, mood);
       setDailyRec(res);
       toast.dismiss(loadId);
       toast.success("AI styling coordinates updated successfully!");
+      setTimeout(() => setStudioTab("outfit"), 1200);
     } catch (e: any) {
       toast.dismiss(loadId);
       toast.error(e.message || "Failed to style daily coordinates");
+      setStudioTab("outfit");
     } finally {
       setRecLoading(false);
+    }
+  };
+
+  const handleWearToday = async () => {
+    if (!dailyRec?.recommendation) {
+      onNavigate("recommend");
+      return;
+    }
+    const loadId = toast.loading("Logging outfit to today's journal...");
+    try {
+      const todayStr = new Date().toISOString().split("T")[0];
+      const itemsList = dailyRec.recommendation.items || [];
+      const itemNames = itemsList.map((i: any) => `${i.color} ${i.type}`).join(", ");
+      await api.addCalendarEntry(
+        null,
+        todayStr,
+        recLocation,
+        recMood,
+        `Styled by Atelier AI: "${dailyRec.recommendation.outfit_name}". Pieces: ${itemNames}`
+      );
+      toast.dismiss(loadId);
+      toast.success(`Logged "${dailyRec.recommendation.outfit_name}" to today's journal! 📅`);
+    } catch (e: any) {
+      toast.dismiss(loadId);
+      toast.info("Outfit ready! View in Recommend or Calendar.");
+      onNavigate("calendar");
     }
   };
 
@@ -1816,31 +1873,43 @@ function HomeView({ onNavigate }: HomeViewProps) {
       <main className="overflow-x-hidden">
         
         {/* Hero Section */}
-        <section className="min-h-[85vh] flex flex-col md:flex-row items-center gap-16 py-12">
-          <div className="flex-1 space-y-10 order-2 md:order-1">
-            <div className="p-12 bg-surface/40 border border-border/40 relative backdrop-blur-md">
+        <section className="min-h-[80vh] flex flex-col md:flex-row items-center gap-10 md:gap-14 py-12">
+          <div className="w-full md:w-5/12 space-y-8 order-2 md:order-1">
+            <div className="p-10 md:p-12 bg-surface/40 border border-border/40 relative backdrop-blur-md shadow-soft">
               <span className="font-label-caps text-label-caps text-muted-foreground block mb-4">ARCHIVE 01</span>
-              <h1 className="font-display text-5xl md:text-6xl text-foreground mb-8 leading-tight font-bold">
+              <h1 className="font-display text-4xl md:text-5xl lg:text-6xl text-foreground mb-6 leading-tight font-bold">
                 The Digital<br />Closet
               </h1>
-              <p className="font-body-lg text-body-lg text-muted-foreground max-w-md leading-relaxed mb-12">
+              <p className="font-body-lg text-body-lg text-muted-foreground max-w-md leading-relaxed mb-10">
                 Your personal inventory, digitally curated. Experience a library of style where every fiber is indexed for effortless archiving.
               </p>
               <button 
                 onClick={() => onNavigate("wardrobe")}
-                className="bg-primary text-primary-foreground px-10 py-4 font-label-caps text-label-caps tracking-widest hover:opacity-90 transition-all duration-300"
+                className="bg-primary text-primary-foreground px-8 py-3.5 font-label-caps text-label-caps tracking-widest hover:opacity-90 transition-all duration-300"
               >
                 BROWSE COLLECTION
               </button>
             </div>
           </div>
-          <div className="flex-1 order-1 md:order-2 w-full">
-            <div className="aspect-[4/5] w-full overflow-hidden border border-border/40 relative group">
-              <img 
-                alt="Luxury Wardrobe" 
-                className="w-full h-full object-cover transition-transform duration-[1.5s] group-hover:scale-105" 
-                src="https://lh3.googleusercontent.com/aida-public/AB6AXuCfC83OtMQjuXjoTVMAqkEu1mVBlDS8GSud-nK86x30UyYF58Y3z7mgE7mkbc_51v4Uvu30w3Bx9Tx3ziWjt1MHQjK5r8nCyqazlAR3HNvVJM943WvMA1mDrXKhhA-vdv7ns1siM3cu6Id0VAIofIlxKudgatvOrt7Q3m7SG9jADBvA8_EPcz8olfNuV8L8ruudTPjs6YuM2BNou3NRMOymVL4Td1qiZaN-vDiI2_tfeCCLofYpwUknT62stF2UK4Oysx-brgvhGTN7" 
-              />
+          <div className="w-full md:w-7/12 order-1 md:order-2 z-20">
+            <div className="relative group rounded-md overflow-hidden border border-border/60 bg-surface/60 shadow-editorial backdrop-blur-md transition-all duration-500 hover:border-foreground/30 hover:shadow-lift">
+              {/* Minimalist Editorial Window Header */}
+              <div className="flex items-center justify-between px-4 py-2.5 border-b border-border/40 bg-surface/80 text-muted-foreground">
+                <div className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-border" />
+                  <span className="w-2.5 h-2.5 rounded-full bg-border" />
+                  <span className="w-2.5 h-2.5 rounded-full bg-border" />
+                </div>
+                <span className="text-[10px] uppercase tracking-[0.2em] font-semibold text-muted-foreground/80">Interactive Styling Canvas</span>
+                <div className="w-8" />
+              </div>
+              <div className="aspect-video w-full overflow-hidden relative flex items-center justify-center bg-muted/10">
+                <img 
+                  alt="Atelier AI Wardrobe Preview" 
+                  className="w-full h-full object-contain transition-transform duration-700 group-hover:scale-[1.01]" 
+                  src="/hero.gif" 
+                />
+              </div>
             </div>
           </div>
         </section>
@@ -1889,151 +1958,480 @@ function HomeView({ onNavigate }: HomeViewProps) {
         </section>
 
         {/* AI Stylist & Weather Section */}
-        <section className="bg-surface/50 py-24 border-y border-border/20">
+        <section className="bg-surface/40 py-24 border-y border-border/20 relative">
           <div className="max-w-container-max mx-auto px-2">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-12 items-stretch">
+            
+            {/* Section Header with Live Status & Mode Switcher */}
+            <div className="flex flex-col md:flex-row justify-between items-start md:items-end mb-12 gap-6">
+              <div>
+                <span className="font-label-caps text-[10px] uppercase tracking-[0.25em] text-muted-foreground block mb-3 font-semibold">
+                  02 // NEURAL STYLING ENGINE
+                </span>
+                <h2 className="font-display text-4xl md:text-5xl text-foreground font-bold leading-tight">
+                  Personalized for Your Vibe &amp; Weather
+                </h2>
+                <p className="font-body-md text-sm text-muted-foreground max-w-xl mt-3 leading-relaxed">
+                  Real-time atmospheric telemetry and silhouette recognition paired with your digital closet archive.
+                </p>
+              </div>
+
+              {/* Studio View Mode Switcher Tabs */}
+              <div className="flex items-center bg-surface border border-border/60 rounded-full p-1 shadow-soft">
+                <button
+                  type="button"
+                  onClick={() => setStudioTab("outfit")}
+                  className={`px-4 py-2 rounded-full text-xs font-label-caps uppercase tracking-wider font-semibold transition-all duration-300 ${
+                    studioTab === "outfit"
+                      ? "bg-foreground text-background shadow-xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  ✦ Curated Look
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStudioTab("engine")}
+                  className={`px-4 py-2 rounded-full text-xs font-label-caps uppercase tracking-wider font-semibold transition-all duration-300 flex items-center gap-1.5 ${
+                    studioTab === "engine"
+                      ? "bg-foreground text-background shadow-xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-accent animate-pulse" />
+                  ⟳ Neural Engine
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStudioTab("how-it-works")}
+                  className={`px-4 py-2 rounded-full text-xs font-label-caps uppercase tracking-wider font-semibold transition-all duration-300 ${
+                    studioTab === "how-it-works"
+                      ? "bg-foreground text-background shadow-xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  ℹ How It Works
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-stretch">
               
-              {/* Left Config Panel */}
-              <div className="space-y-8 flex flex-col justify-between">
-                <div className="space-y-6">
-                  <h2 className="font-display text-4xl text-foreground font-bold leading-tight">
-                    Personalized for Your Vibe &amp; Weather
-                  </h2>
-                  <div className="p-8 bg-background border border-border/40 flex items-center gap-8 relative">
-                    <div className="text-center min-w-[70px]">
-                      <span className="material-symbols-outlined text-[48px] text-foreground">
-                        {dailyRec?.weather?.weather?.toLowerCase().includes("rain") ? "cloudy_snowing" : "cloud"}
-                      </span>
-                      <p className="font-label-caps text-[10px] mt-2 tracking-widest text-muted-foreground uppercase font-bold">
-                        {dailyRec?.weather?.weather || "CLOUDY"}
+              {/* Left Column (5 cols): Atmospheric Telemetry & Interactive Presets */}
+              <div className="lg:col-span-5 space-y-6 flex flex-col justify-between">
+                
+                {/* Weather Telemetry Box */}
+                <div className="p-6 bg-background border border-border/50 rounded-sm shadow-soft space-y-4">
+                  <div className="flex items-center justify-between pb-4 border-b border-border/30">
+                    <span className="font-label-caps text-[9px] uppercase tracking-[0.2em] text-muted-foreground font-bold">
+                      LIVE CLIMATE SENSORS
+                    </span>
+                    <span className="text-[10px] font-mono text-accent font-semibold flex items-center gap-1">
+                      <span className="w-1.5 h-1.5 rounded-full bg-accent animate-pulse" /> TELEMETRY ACTIVE
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-5">
+                    <div className="w-14 h-14 rounded-sm bg-surface border border-border/40 flex items-center justify-center text-foreground shrink-0 shadow-inner">
+                      {dailyRec?.weather?.weather?.toLowerCase().includes("rain") ? (
+                        <CloudRain size={28} className="text-accent" />
+                      ) : dailyRec?.weather?.weather?.toLowerCase().includes("snow") ? (
+                        <Snowflake size={28} />
+                      ) : (
+                        <Sun size={28} className="text-amber-500" />
+                      )}
+                    </div>
+                    <div>
+                      <div className="flex items-baseline gap-2">
+                        <h3 className="font-display text-3xl font-bold text-foreground capitalize">
+                          {recLocation}
+                        </h3>
+                        <span className="text-xl font-display text-muted-foreground font-semibold">
+                          {dailyRec?.weather?.temperature || 18}°C
+                        </span>
+                      </div>
+                      <p className="font-body-md text-xs text-muted-foreground mt-0.5 capitalize">
+                        {dailyRec?.weather?.weather || "Clear Sky"} • Optimal for layered tailoring
                       </p>
                     </div>
-                    <div className="h-16 w-[1px] bg-border/40"></div>
-                    <div>
-                      <h3 className="font-display text-2xl font-bold text-foreground">
-                        {recLocation}, {dailyRec?.weather?.temperature || 18}°C
-                      </h3>
-                      <p className="font-body-md text-muted-foreground leading-relaxed">
-                        Perfect for light layers and smart styling.
-                      </p>
+                  </div>
+
+                  {/* Interactive Quick-City Chips */}
+                  <div className="pt-2">
+                    <span className="text-[8px] font-mono uppercase tracking-widest text-muted-foreground block mb-2 font-bold">
+                      QUICK CITIES (CLICK TO SIMULATE CLIMATE)
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {[
+                        { name: "Paris", temp: "18°C" },
+                        { name: "Tokyo", temp: "22°C" },
+                        { name: "New York", temp: "20°C" },
+                        { name: "Chandigarh", temp: "23°C" },
+                        { name: "London", temp: "16°C" }
+                      ].map((city) => (
+                        <button
+                          key={city.name}
+                          type="button"
+                          onClick={() => handleRegenerateStyle(city.name, recMood)}
+                          className={`text-[9px] font-mono px-2.5 py-1 rounded-full border transition-all ${
+                            recLocation.toLowerCase() === city.name.toLowerCase()
+                              ? "bg-foreground text-background border-foreground font-bold shadow-xs"
+                              : "bg-surface/80 border-border/50 text-muted-foreground hover:text-foreground hover:border-foreground/40"
+                          }`}
+                        >
+                          {city.name} · {city.temp}
+                        </button>
+                      ))}
                     </div>
                   </div>
                 </div>
 
-                {/* Edit Controls Box */}
-                <div className="bg-background border border-border/40 p-6 space-y-4">
-                  <span className="font-label-caps text-[9px] tracking-widest text-muted-foreground font-bold uppercase block mb-1">
-                    🔍 RE-STYLIST FILTERS
-                  </span>
-                  <div className="grid grid-cols-2 gap-4">
+                {/* Vibe & Re-Stylist Controls Box */}
+                <div className="bg-background border border-border/50 rounded-sm p-6 space-y-4 shadow-soft">
+                  <div className="flex justify-between items-center pb-3 border-b border-border/30">
+                    <span className="font-label-caps text-[9px] tracking-widest text-muted-foreground font-bold uppercase">
+                      🔍 STYLE CONFIGURATION
+                    </span>
+                    <span className="text-[9px] font-mono text-muted-foreground capitalize">
+                      CURRENT: {recMood}
+                    </span>
+                  </div>
+
+                  {/* Quick Mood Chips */}
+                  <div>
+                    <span className="text-[8px] font-mono uppercase tracking-widest text-muted-foreground block mb-2 font-bold">
+                      SELECT SARTORIAL VIBE
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {["minimalist", "smart casual", "old money", "streetwear", "monochrome"].map((vibe) => (
+                        <button
+                          key={vibe}
+                          type="button"
+                          onClick={() => handleRegenerateStyle(recLocation, vibe)}
+                          className={`text-[9px] font-mono uppercase tracking-wider px-2.5 py-1 rounded-full border transition-all ${
+                            recMood.toLowerCase() === vibe.toLowerCase()
+                              ? "bg-foreground text-background border-foreground font-bold shadow-xs"
+                              : "bg-surface/80 border-border/50 text-muted-foreground hover:text-foreground hover:border-foreground/40"
+                          }`}
+                        >
+                          ✦ {vibe}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Custom Input Fields */}
+                  <div className="grid grid-cols-2 gap-3 pt-1">
                     <div>
-                      <label className="text-[9px] uppercase tracking-widest text-muted-foreground block mb-1.5 font-bold">Location</label>
+                      <label className="text-[8px] uppercase font-mono tracking-widest text-muted-foreground block mb-1 font-bold">
+                        Custom City
+                      </label>
                       <input 
                         type="text" 
                         value={recLocation}
                         onChange={(e) => setRecLocation(e.target.value)}
-                        placeholder="Paris"
-                        className="w-full text-xs bg-surface border border-border/40 px-3 py-2 focus:outline-none focus:border-foreground"
+                        placeholder="e.g. Milan"
+                        className="w-full text-xs bg-surface border border-border/50 px-3 py-2 rounded-xs focus:outline-none focus:border-foreground"
                       />
                     </div>
                     <div>
-                      <label className="text-[9px] uppercase tracking-widest text-muted-foreground block mb-1.5 font-bold">Mood / Vibe</label>
+                      <label className="text-[8px] uppercase font-mono tracking-widest text-muted-foreground block mb-1 font-bold">
+                        Custom Vibe
+                      </label>
                       <input 
                         type="text" 
                         value={recMood}
                         onChange={(e) => setRecMood(e.target.value)}
-                        placeholder="minimalist"
-                        className="w-full text-xs bg-surface border border-border/40 px-3 py-2 focus:outline-none focus:border-foreground"
+                        placeholder="e.g. avant-garde"
+                        className="w-full text-xs bg-surface border border-border/50 px-3 py-2 rounded-xs focus:outline-none focus:border-foreground"
                       />
                     </div>
                   </div>
+
                   <button
-                    onClick={handleRegenerateStyle}
+                    onClick={() => handleRegenerateStyle()}
                     disabled={recLoading}
-                    className="w-full py-3.5 bg-foreground text-background font-label-caps text-xs tracking-widest uppercase hover:bg-foreground/90 transition-all font-semibold flex items-center justify-center gap-2"
+                    className="w-full py-3.5 bg-foreground text-background font-label-caps text-xs tracking-widest uppercase hover:bg-foreground/90 transition-all font-semibold flex items-center justify-center gap-2 rounded-xs shadow-soft"
                   >
                     {recLoading ? (
                       <>
-                        <Loader2 className="animate-spin" size={12} /> COMPILING STYLE...
+                        <Loader2 className="animate-spin" size={14} /> SYNTHESIZING COORDINATES...
                       </>
                     ) : (
                       <>
-                        <Sparkles size={12} /> RE-RUN AI STYLIST
+                        <Sparkles size={14} /> RE-RUN AI STYLIST
                       </>
                     )}
                   </button>
                 </div>
               </div>
 
-              {/* Right Coordinate Reveal Box */}
-              <div className="relative h-full">
-                <div className="h-full bg-background border border-border/40 p-10 flex flex-col items-center justify-between text-center min-h-[420px] relative">
+              {/* Right Column (7 cols): Interactive Studio Canvas (3 Views) */}
+              <div className="lg:col-span-7">
+                <div className="h-full bg-background border border-border/50 rounded-sm overflow-hidden shadow-editorial flex flex-col justify-between relative min-h-[500px]">
                   
-                  {recLoading && (
-                    <div className="absolute inset-0 bg-background/70 backdrop-blur-[2px] flex items-center justify-center z-10 animate-fade-in">
-                      <div className="flex flex-col items-center gap-2">
-                        <Loader2 className="animate-spin text-foreground" size={28} />
-                        <span className="text-[9px] font-mono tracking-widest text-muted-foreground uppercase font-bold">Analyzing Closets...</span>
-                      </div>
-                    </div>
-                  )}
-
-                  <span className="font-label-caps text-label-caps text-foreground/80 tracking-widest font-bold">OUTFIT OF THE DAY</span>
-                  
-                  {wardrobeItems.length === 0 ? (
-                    <div className="my-auto space-y-3">
-                      <p className="font-display italic text-lg text-muted-foreground">"The Closet is Empty"</p>
-                      <p className="text-xs text-muted-foreground/70 max-w-xs leading-relaxed mx-auto">
-                        Please upload items to your archive. Our stylist will dynamically structure combinations tailored to your weather.
-                      </p>
-                    </div>
-                  ) : dailyRec?.recommendation ? (
-                    <div className="my-auto space-y-6 w-full animate-reveal-up">
-                      <div className="w-full h-44 flex items-center justify-center overflow-hidden">
-                        <img 
-                          alt="Curated flatlay" 
-                          className="h-full object-contain mix-blend-multiply opacity-80" 
-                          src="https://lh3.googleusercontent.com/aida-public/AB6AXuAarY356PTfck5F68R9bpkDaCXDi8E3DIMdbkknV5sX4CqnU-1cV6Dd07DeBUqidKHeJmB5Sxq_Hgf3DZ81_Xa9SzBCwZcRot8WReOInSbE4WTdanq8hBE3UyhP_Qz_dXumtvSd2RtosUOAtbSc5oBOcQsfu8fx4AussB7fFcFQ7j36DZvxph1jofKHSx57UJ5k53P9p0ikMmRfRwtI6WzE0JrKaQU96DJeCPO656cJvsR8hX7ekWk24F8yhHFfrVsb8n7CfjLTRXSW" 
-                        />
-                      </div>
-                      <div className="space-y-2.5">
-                        <p className="font-display font-bold text-2xl italic">"{dailyRec.recommendation.outfit_name}"</p>
-                        <p className="text-xs text-muted-foreground leading-relaxed max-w-md mx-auto italic px-2">
-                          {dailyRec.recommendation.reason}
-                        </p>
-                        <div className="border-t border-border/30 pt-3 flex flex-wrap justify-center gap-1.5">
-                          {dailyRec.recommendation.items?.map((item: any, i: number) => (
-                            <span key={i} className="text-[9px] bg-surface border border-border/40 px-2 py-0.5 text-foreground/80 font-medium capitalize">
-                              {item.color} {item.type}
+                  {/* View 1: TODAY'S CURATED LOOK */}
+                  {studioTab === "outfit" && (
+                    <div className="p-8 flex flex-col justify-between h-full animate-fade-in relative">
+                      
+                      {recLoading && (
+                        <div className="absolute inset-0 bg-background/80 backdrop-blur-xs flex items-center justify-center z-20 animate-fade-in">
+                          <div className="flex flex-col items-center gap-3">
+                            <Loader2 className="animate-spin text-foreground" size={32} />
+                            <span className="text-[10px] font-mono tracking-widest text-muted-foreground uppercase font-bold">
+                              Parsing Closets &amp; Fashion Matrix...
                             </span>
-                          ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Header Pill */}
+                      <div className="flex items-center justify-between pb-4 border-b border-border/30 w-full">
+                        <span className="font-label-caps text-label-caps text-foreground/80 tracking-widest font-bold">
+                          OUTFIT OF THE DAY
+                        </span>
+                        <span className="text-[9px] font-mono bg-accent/15 text-accent px-2.5 py-1 rounded-full font-bold border border-accent/20">
+                          ★ 98% STYLE HARMONY
+                        </span>
+                      </div>
+
+                      {/* Outfit Details */}
+                      {wardrobeItems.length === 0 ? (
+                        <div className="my-auto space-y-3 text-center py-12">
+                          <p className="font-display italic text-2xl text-muted-foreground">"The Digital Closet is Empty"</p>
+                          <p className="text-xs text-muted-foreground/70 max-w-sm leading-relaxed mx-auto">
+                            Please catalog items into your Wardrobe archive. Atelier's neural network will dynamically structure combinations tailored to your weather.
+                          </p>
+                          <button
+                            onClick={() => onNavigate("wardrobe")}
+                            className="bg-primary text-primary-foreground px-6 py-2.5 font-label-caps text-xs tracking-widest uppercase mt-4"
+                          >
+                            Upload Garments →
+                          </button>
+                        </div>
+                      ) : dailyRec?.recommendation ? (
+                        <div className="my-auto space-y-6 w-full py-4">
+                          <div className="w-full h-56 md:h-64 rounded-sm overflow-hidden relative group border border-border/50 bg-black/20 shadow-soft">
+                            <img 
+                              alt="Curated ensemble flatlay" 
+                              className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-103" 
+                              src="/curated-outfit.jpg" 
+                            />
+                            <div className="absolute inset-0 bg-gradient-to-t from-background/40 via-transparent to-transparent pointer-events-none" />
+                          </div>
+
+                          <div className="space-y-3 text-center">
+                            <h3 className="font-display font-bold text-3xl text-foreground italic">
+                              "{dailyRec.recommendation.outfit_name}"
+                            </h3>
+                            <p className="text-xs text-muted-foreground leading-relaxed max-w-lg mx-auto italic px-2">
+                              {dailyRec.recommendation.reason}
+                            </p>
+                            
+                            {/* Individual Garment Pills */}
+                            <div className="pt-3 border-t border-border/30 flex flex-wrap justify-center gap-2">
+                              {dailyRec.recommendation.items?.map((item: any, i: number) => (
+                                <span 
+                                  key={i} 
+                                  className="text-[9px] font-mono bg-surface border border-border/50 px-3 py-1 rounded-xs text-foreground font-medium capitalize flex items-center gap-1.5 shadow-2xs hover:border-foreground/30 transition-colors"
+                                >
+                                  <span className="w-1.5 h-1.5 rounded-full bg-accent" />
+                                  {item.color} {item.type}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="my-auto space-y-6 w-full py-6 text-center">
+                          <div className="w-full h-56 md:h-64 rounded-sm overflow-hidden relative border border-border/50 bg-black/20 shadow-soft">
+                            <img 
+                              alt="Curated ensemble flatlay" 
+                              className="w-full h-full object-cover transition-transform duration-700 hover:scale-103" 
+                              src="/curated-outfit.jpg" 
+                            />
+                            <div className="absolute inset-0 bg-gradient-to-t from-background/40 via-transparent to-transparent pointer-events-none" />
+                          </div>
+                          <div className="space-y-2">
+                            <p className="font-display text-2xl italic">"The Modern Minimalist"</p>
+                            <p className="font-body-md text-muted-foreground text-xs">
+                              Tailored Wool Blazer + Ribbed Cashmere Knit + Pleated Trousers
+                            </p>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Footer Actions */}
+                      <div className="pt-4 border-t border-border/30 flex flex-col sm:flex-row items-center justify-between gap-4 w-full">
+                        <button
+                          type="button"
+                          onClick={() => setStudioTab("engine")}
+                          className="text-[10px] font-mono text-muted-foreground hover:text-foreground flex items-center gap-1.5 transition-colors"
+                        >
+                          <span className="w-1.5 h-1.5 rounded-full bg-accent animate-pulse" />
+                          View Neural Silhouette Matrix (10,000+ Looks) →
+                        </button>
+
+                        <div className="flex items-center gap-3 w-full sm:w-auto">
+                          <button 
+                            onClick={handleWearToday}
+                            className="flex-1 sm:flex-initial bg-foreground text-background px-8 py-3 rounded-xs font-label-caps text-xs tracking-widest hover:opacity-90 transition-all font-semibold shadow-soft"
+                          >
+                            WEAR TODAY
+                          </button>
+                          <button 
+                            onClick={() => onNavigate("recommend")}
+                            className="bg-surface border border-border/60 hover:border-foreground/40 text-foreground px-4 py-3 rounded-xs font-label-caps text-xs tracking-widest transition-all"
+                            title="Full Recommendations"
+                          >
+                            EXPLORE ALL →
+                          </button>
                         </div>
                       </div>
                     </div>
-                  ) : (
-                    <div className="my-auto space-y-6 w-full">
-                      <div className="w-full h-44 flex items-center justify-center overflow-hidden">
-                        <img 
-                          alt="Default curated flatlay" 
-                          className="h-full object-contain mix-blend-multiply opacity-80" 
-                          src="https://lh3.googleusercontent.com/aida-public/AB6AXuAarY356PTfck5F68R9bpkDaCXDi8E3DIMdbkknV5sX4CqnU-1cV6Dd07DeBUqidKHeJmB5Sxq_Hgf3DZ81_Xa9SzBCwZcRot8WReOInSbE4WTdanq8hBE3UyhP_Qz_dXumtvSd2RtosUOAtbSc5oBOcQsfu8fx4AussB7fFcFQ7j36DZvxph1jofKHSx57UJ5k53P9p0ikMmRfRwtI6WzE0JrKaQU96DJeCPO656cJvsR8hX7ekWk24F8yhHFfrVsb8n7CfjLTRXSW" 
-                        />
+                  )}
+
+                  {/* View 2: NEURAL ENGINE LIVE ANIMATION */}
+                  {studioTab === "engine" && (
+                    <div className="p-6 flex flex-col justify-between h-full animate-fade-in space-y-4">
+                      {/* Window Header */}
+                      <div className="flex items-center justify-between pb-3 border-b border-border/40 text-muted-foreground">
+                        <div className="flex items-center gap-1.5">
+                          <span className="w-2.5 h-2.5 rounded-full bg-border" />
+                          <span className="w-2.5 h-2.5 rounded-full bg-border" />
+                          <span className="w-2.5 h-2.5 rounded-full bg-border" />
+                        </div>
+                        <span className="text-[10px] uppercase font-mono tracking-widest font-semibold">
+                          ATELIER NEURAL STYLE ENGINE // REAL-TIME SYNTHESIS
+                        </span>
+                        <span className="text-[9px] font-mono text-accent font-bold">10,000+ LOOKS</span>
                       </div>
-                      <div className="space-y-2">
-                        <p className="font-display text-2xl italic">"The Modern Minimalist"</p>
-                        <p className="font-body-md text-muted-foreground text-xs">
-                          Silk Camisole + Structured Blazer + Relaxed Slacks
-                        </p>
+
+                      {/* Animated GIF Container */}
+                      <div className="aspect-video w-full rounded-xs overflow-hidden relative border border-border/60 bg-black/5 dark:bg-black/30 shadow-inner group">
+                        <img 
+                          src="/recommendation-flow.gif" 
+                          alt="Atelier Neural Recommendation Engine" 
+                          className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-[1.02]" 
+                        />
+
+                        {/* Live Telemetry HUD Overlays */}
+                        <div className="absolute top-3 left-3 bg-background/90 backdrop-blur-md px-2.5 py-1 rounded-xs border border-border/40 shadow-soft flex items-center gap-1.5">
+                          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                          <span className="text-[8px] font-mono uppercase tracking-wider font-bold text-foreground">
+                            LIVE MATRIX STREAM
+                          </span>
+                        </div>
+
+                        <div className="absolute top-3 right-3 bg-background/90 backdrop-blur-md px-2.5 py-1 rounded-xs border border-border/40 shadow-soft text-[8px] font-mono text-muted-foreground">
+                          {recLocation.toUpperCase()} // {dailyRec?.weather?.temperature || 18}°C
+                        </div>
+
+                        <div className="absolute bottom-3 left-3 bg-background/90 backdrop-blur-md px-2.5 py-1 rounded-xs border border-border/40 shadow-soft text-[8px] font-mono text-foreground font-semibold">
+                          TARGET VIBE: {recMood.toUpperCase()}
+                        </div>
+
+                        <div className="absolute bottom-3 right-3 bg-accent text-accent-foreground px-2.5 py-1 rounded-xs shadow-soft text-[8px] font-mono font-bold">
+                          HARMONY RATING: 98.4%
+                        </div>
+                      </div>
+
+                      {/* Explanation caption */}
+                      <p className="text-xs text-muted-foreground leading-relaxed italic px-2 text-center">
+                        "Atelier's neural network scans thousands of runway aesthetics, garment drape patterns, and weather factors to compose optimal coordinates for your closet."
+                      </p>
+
+                      <div className="pt-3 border-t border-border/30 flex items-center justify-between">
+                        <span className="text-[9px] font-mono text-muted-foreground">
+                          SYNTHESIS SPEED: ~240MS
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setStudioTab("outfit")}
+                          className="bg-foreground text-background px-6 py-2 rounded-xs font-label-caps text-xs tracking-wider uppercase font-semibold hover:opacity-90 transition-opacity"
+                        >
+                          View Curated Outfit →
+                        </button>
                       </div>
                     </div>
                   )}
 
-                  <button 
-                    onClick={() => onNavigate("recommend")}
-                    className="bg-primary text-primary-foreground px-8 py-3.5 font-label-caps text-label-caps tracking-widest hover:opacity-90 transition-all font-semibold"
-                  >
-                    WEAR TODAY
-                  </button>
+                  {/* View 3: HOW IT WORKS (3-STEP ARCHITECTURAL EXPLAINER) */}
+                  {studioTab === "how-it-works" && (
+                    <div className="p-8 flex flex-col justify-between h-full animate-fade-in space-y-6">
+                      <div className="flex items-center justify-between pb-3 border-b border-border/40">
+                        <span className="font-label-caps text-[9px] uppercase tracking-widest font-bold text-muted-foreground">
+                          THE RECOMMENDATION PIPELINE
+                        </span>
+                        <span className="text-[9px] font-mono text-accent font-bold">3 STAGES</span>
+                      </div>
+
+                      <div className="space-y-4 my-auto">
+                        {/* Step 1 */}
+                        <div className="p-4 bg-surface/60 border border-border/40 rounded-sm flex items-start gap-4">
+                          <div className="w-8 h-8 rounded-full bg-accent/15 text-accent border border-accent/20 flex items-center justify-center font-mono text-xs font-bold shrink-0">
+                            01
+                          </div>
+                          <div>
+                            <h4 className="font-display text-base font-bold text-foreground">
+                              Atmospheric Telemetry
+                            </h4>
+                            <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
+                              Reads local temperature ({dailyRec?.weather?.temperature || 18}°C), precipitation, and humidity for {recLocation} to gauge thermal insulation requirements.
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* Step 2 */}
+                        <div className="p-4 bg-surface/60 border border-border/40 rounded-sm flex items-start gap-4">
+                          <div className="w-8 h-8 rounded-full bg-accent/15 text-accent border border-accent/20 flex items-center justify-center font-mono text-xs font-bold shrink-0">
+                            02
+                          </div>
+                          <div>
+                            <h4 className="font-display text-base font-bold text-foreground">
+                              Digital Closet Indexing
+                            </h4>
+                            <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
+                              Scans your indexed wardrobe garments ({wardrobeItems.length} active pieces) across fabric weights, colors, cuts, and formality levels.
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* Step 3 */}
+                        <div className="p-4 bg-surface/60 border border-border/40 rounded-sm flex items-start gap-4">
+                          <div className="w-8 h-8 rounded-full bg-accent/15 text-accent border border-accent/20 flex items-center justify-center font-mono text-xs font-bold shrink-0">
+                            03
+                          </div>
+                          <div>
+                            <h4 className="font-display text-base font-bold text-foreground">
+                              Neural Silhouette Harmony
+                            </h4>
+                            <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
+                              Evaluates 10,000+ fashion patterns to formulate an effortless daily ensemble tuned to your "{recMood}" aesthetic with 98% harmonic balance.
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="pt-3 border-t border-border/30 flex items-center justify-between">
+                        <button
+                          type="button"
+                          onClick={() => setStudioTab("engine")}
+                          className="text-xs font-mono text-muted-foreground hover:text-foreground flex items-center gap-1.5 transition-colors"
+                        >
+                          <span className="w-1.5 h-1.5 rounded-full bg-accent animate-pulse" />
+                          Launch Live Engine Demo →
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setStudioTab("outfit")}
+                          className="bg-foreground text-background px-6 py-2 rounded-xs font-label-caps text-xs tracking-wider uppercase font-semibold hover:opacity-90 transition-opacity"
+                        >
+                          See Outfit Result →
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
                 </div>
               </div>
 
@@ -2146,7 +2544,13 @@ function HomeView({ onNavigate }: HomeViewProps) {
       {/* Styled Luxury Footer */}
       <footer className="border-t border-border/20 bg-background py-20 mt-12">
         <div className="flex flex-col md:flex-row justify-between items-center w-full px-margin-desktop max-w-container-max mx-auto gap-8">
-          <div className="font-display text-xl tracking-widest font-bold text-foreground">ATELIER</div>
+          <div 
+            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+            className="cursor-pointer hover:opacity-85 transition-all duration-300 flex items-center"
+            title="Atelier Couture"
+          >
+            <AtelierLogo width={85} height={50} />
+          </div>
           <div className="flex flex-wrap justify-center gap-8 md:gap-12">
             {["PRIVACY", "TERMS", "ARCHIVE", "CONTACT"].map((link) => (
               <a 

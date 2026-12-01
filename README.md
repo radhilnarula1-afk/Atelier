@@ -1,53 +1,52 @@
-# Atelier — Wardrobe Intelligence
+# Atelier
 
-AI-powered personal wardrobe manager, garment classifier, and weather-aware outfit stylist.  
-Upload photos of your clothes, automatically tag their category, color, fit, and aesthetic with computer vision, and let the neural styling engine curate daily outfits tailored to your local weather and mood.
+Personal wardrobe manager, clothing classifier, and weather-aware outfit planner.  
+**Live site:** https://atelier-five-snowy.vercel.app/
 
 ---
 
 ## Screenshots
 
-### 1. Home & Spatial Editorial Canvas
-The digital closet workspace pairs an interactive styling preview with floating garment and accessory specimens in the margins (`AtelierSpatialCanvas`) and quick access to your wardrobe archive.
+### 1. Home & Spatial Margin Canvas
+Shows the main dashboard header (`Home`, `Calendar`, `Wardrobe`, `Recommend`, theme toggle, sign out) and the hero section (`hero.gif`) framed by `AtelierSpatialCanvas`.  
+The left and right margins display interactive garment/accessory cards that link directly to Wardrobe and Recommend views.
 
-![Home & Spatial Editorial Canvas](docs/screenshots/01-home-hero.png)
+![Home & Spatial Margin Canvas](docs/screenshots/01-home-hero.png)
 
-### 2. Neural Styling Engine (Vibe & Weather)
-Real-time atmospheric telemetry (`Open-Meteo`) meets your wardrobe archive. Switch between **Curated Look**, **Neural Engine** (live matrix visualization), and **How It Works**, or simulate cities and vibes in one click.
+### 2. Daily Weather & Style Engine
+Fetches live temperature and sky conditions for any city via Open-Meteo (`geocoding-api.open-meteo.com` + `api.open-meteo.com`) and pairs them with a selected vibe.  
+Includes three studio tabs (**Curated Look**, **Neural Engine**, **How It Works**), quick city/vibe presets, and a **WEAR TODAY** button that logs the outfit to your calendar.
 
-![Neural Styling Engine](docs/screenshots/02-neural-engine.png)
+![Daily Weather & Style Engine](docs/screenshots/02-neural-engine.png)
 
-### 3. Wardrobe Archive & AI Garment Tagging
-Upload any garment photo (`Scan Garment`) to classify its **type, color, fit, print, and theme**, persist the image on **Cloudinary CDN**, and click any piece to get AI-curated shopping pairings and similar alternatives.
+### 3. Wardrobe Archive & Garment Tagging
+Upload a clothing photo via **Scan Garment** (`POST /inventory/upload`); `clothing_classifier.onnx` predicts `type`, `color`, `fit`, `print_category`, and `theme`.  
+Images are uploaded to Cloudinary (`atelier_wardrobe/`) and metadata is saved per user in Firebase Firestore; clicking any item opens its details and fetches catalog pairings from `products.db`.
 
 ![Wardrobe Archive](docs/screenshots/03-wardrobe.png)
 
-### 4. Style Calendar & Journal
-Track daily outfits on an interactive monthly calendar with weather context, mood tags, and stylist notes, framed by the ambient `AtelierJournalSpatialCanvas`.
+### 4. Style Calendar & Outfit Journal
+Displays a monthly outfit calendar where each date can hold uploaded outfit photos or pieces picked from your wardrobe, along with location, mood, and notes.  
+Clicking any date or **Log Outfit** opens the entry modal (`LogOutfitModal`), and `AtelierJournalSpatialCanvas` fills the side margins with quick-log cards.
 
 ![Style Calendar & Journal](docs/screenshots/04-calendar.png)
 
 ### 5. AI Outfit Builder (`Recommend`)
-Filter your closet by category (`Tops`, `Bottoms`, `Outerwear`), select one or more base pieces, tune city and vibe options, and generate a coordinated ensemble.
+Filters your wardrobe by **All Items**, **Tops**, **Bottoms**, and **Outerwear** so you can pick one or more base pieces (`selected_item_ids`).  
+Clicking **Create AI Outfit** calls `POST /recommend_daily` with your chosen city, vibe, and selected pieces to return a coordinated outfit with live weather context.
 
 ![AI Outfit Builder](docs/screenshots/05-recommend.png)
 
 ---
 
-## Core Capabilities & Architecture
+## Stack & Architecture
 
-### Pipeline & Features
-- **Garment Vision Classifier** — Local ONNX model (`models/clothing_classifier.onnx`) predicts `type`, `color`, `fit`, `print_category`, and `theme` with automatic Groq Vision fallback.
-- **Pairings & Similar Items** — Matches wardrobe pieces against a local SQLite product catalog (`backend/dataset/products.db`) and ranks top pairings using Groq LLMs (`openai/gpt-oss-120b` / `openai/gpt-oss-20b` / `qwen/qwen3.8-27b`) with deterministic fallback.
-- **Weather-Aware Daily Styling** — Fetches live local temperature and sky conditions to recommend weather-appropriate outfits and log them directly to your calendar (`WEAR TODAY`).
-- **Cloud Persistence** — Stores user accounts, wardrobe items, and calendar logs in **Firebase Firestore** (with **Firebase Auth** / Google Sign-In) and hosts uploaded garment photos on **Cloudinary**.
-
-### Architecture
-- **Backend:** FastAPI (Python 3.11+)
-- **Frontend:** React + Vite + TypeScript + Tailwind CSS + shadcn/ui
-- **Vision & AI Layer:** ONNX Runtime + Groq API
-- **Database & Auth:** Firebase Admin / Firestore + SQLite (`products.db`)
-- **Media CDN:** Cloudinary
+- **Frontend:** React 18, TypeScript, Vite, Tailwind CSS, shadcn/ui, Firebase Web Auth (Email/Password + Google Sign-In)
+- **Backend:** FastAPI (Python 3.11+), Uvicorn, PyJWT, bcrypt
+- **Vision Classifier:** `onnxruntime` (`backend/models/clothing_classifier.onnx`) with Groq Vision fallback
+- **LLM & Catalog:** Groq API (`openai/gpt-oss-120b` / `openai/gpt-oss-20b` / `qwen/qwen3.8-27b`) + local SQLite catalog (`backend/dataset/products.db`)
+- **Database & Media:** Firebase Firestore + Cloudinary (`CLOUDINARY_URL`)
+- **Weather:** Open-Meteo Geocoding & Forecast APIs
 
 ---
 
@@ -59,7 +58,7 @@ git clone https://github.com/radhilnarula1-afk/Atelier.git
 cd Atelier
 ```
 
-### 2. Set up the backend
+### 2. Backend setup
 ```bash
 python -m venv .venv
 .venv\Scripts\activate      # Windows
@@ -69,44 +68,36 @@ cd backend
 pip install -r requirements.txt
 ```
 
-Create a `.env` file inside `backend/` with your credentials:
+Create `backend/.env`:
 ```env
 GROQ_API_KEY=your_groq_api_key
 JWT_SECRET=your_jwt_secret
 CLOUDINARY_URL=cloudinary://api_key:api_secret@cloud_name
 ```
-Place your Firebase Admin service account JSON at `firebase_key.json` (in the project root or `backend/`), or configure `FIREBASE_SERVICE_ACCOUNT_JSON` in `backend/.env`.
+Add your Firebase Admin service account JSON as `firebase_key.json` (in the repo root or `backend/`), or set `FIREBASE_SERVICE_ACCOUNT_JSON` in `backend/.env`.
 
-### 3. Set up the frontend
+### 3. Frontend setup
 ```bash
 cd ../frontend
 npm install
 ```
-*(Optional)* Create `frontend/.env.local` if you want to override the backend URL or Firebase web config:
+Optional `frontend/.env.local` to point to a custom backend URL (defaults to `http://localhost:8000`):
 ```env
 VITE_API_URL=http://localhost:8000
 ```
 
-### 4. Run both servers
-
-**Terminal 1 — Backend:**
+### 4. Run locally
+**Backend (`http://localhost:8000`, docs at `/docs`):**
 ```bash
 cd backend
 ..\.venv\Scripts\python.exe main.py
 ```
-Backend runs at `http://localhost:8000` (API docs at `http://localhost:8000/docs`).
 
-**Terminal 2 — Frontend:**
+**Frontend (`http://localhost:8080`):**
 ```bash
 cd frontend
 npm run dev
 ```
-Frontend runs at `http://localhost:8080`.
-
-### 5. Test it
-1. Open `http://localhost:8080` and sign in (or create an account).
-2. Go to **Wardrobe → Scan Garment** and upload a clothing photo to verify ONNX classification and Cloudinary upload.
-3. Open **Home → Neural Styling Engine** or **Recommend** to generate a weather-aware outfit from your closet.
 
 ---
 
@@ -116,19 +107,20 @@ Frontend runs at `http://localhost:8080`.
 Atelier/
 ├── backend/
 │   ├── dataset/
-│   │   └── products.db              # SQLite catalog for pairings & similar items
-│   ├── models/                      # Local ONNX clothing classification model
-│   ├── scripts/                     # Training & scraping utilities
-│   ├── main.py                      # FastAPI server (auth, inventory, calendar, AI routes)
-│   ├── constants.py                 # Label classes & shared constants
-│   ├── requirements.txt             # Python dependencies
+│   │   └── products.db              # SQLite product catalog for item pairings
+│   ├── models/
+│   │   └── clothing_classifier.onnx # ONNX garment attribute classifier
+│   ├── scripts/                     # Dataset & training scripts
+│   ├── main.py                      # FastAPI app (auth, inventory, calendar, weather, recommendations)
+│   ├── constants.py                 # Label classes
+│   ├── requirements.txt
 │   └── Dockerfile
 ├── frontend/
-│   ├── public/                      # Static assets (logo, hero.gif, curated-outfit.jpg, recommendation-flow.gif)
+│   ├── public/                      # Static assets (logo.png, hero.gif, curated-outfit.jpg, recommendation-flow.gif)
 │   ├── src/
 │   │   ├── components/              # AtelierLogo, AtelierSpatialCanvas, AtelierJournalSpatialCanvas, UI
-│   │   ├── lib/                     # API client (api.ts) & Firebase client (firebase.ts)
-│   │   └── pages/                   # Main application views (Index.tsx)
+│   │   ├── lib/                     # api.ts, firebase.ts
+│   │   └── pages/                   # Index.tsx
 │   └── package.json
 ├── docs/
 │   └── screenshots/                 # README screenshots

@@ -106,11 +106,21 @@ except Exception as e:
     else:
         raise e
 
-# Configure Cloudinary — uses CLOUDINARY_URL env var already set in Render
-_cld_url = os.getenv("CLOUDINARY_URL")
+# Configure Cloudinary — parse CLOUDINARY_URL explicitly since load_dotenv() runs after import cloudinary
+_cld_url = os.getenv("CLOUDINARY_URL", "").strip()
 if _cld_url:
-    cloudinary.config(cloudinary_url=_cld_url)
-    print(f"[Cloudinary] Configured via CLOUDINARY_URL [OK]")
+    from urllib.parse import urlparse
+    _parsed = urlparse(_cld_url)
+    if _parsed.hostname and _parsed.username and _parsed.password:
+        cloudinary.config(
+            cloud_name=_parsed.hostname,
+            api_key=_parsed.username,
+            api_secret=_parsed.password,
+            secure=True,
+        )
+        print(f"[Cloudinary] Configured via CLOUDINARY_URL (cloud_name={_parsed.hostname}) [OK]")
+    else:
+        print("[Cloudinary] WARNING: CLOUDINARY_URL is malformed — expected cloudinary://api_key:api_secret@cloud_name")
 else:
     # Fallback: try individual env vars
     _cn  = os.getenv("CLOUDINARY_CLOUD_NAME")
